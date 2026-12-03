@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spend Guard — paper demo (no wallet)</title>
+  <style>
+    :root { font-family: ui-sans-serif, system-ui, sans-serif; color: #102017; background: #f4f1e8; }
+    body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.4rem; }
+    .banner { background: #102017; color: #f4f1e8; padding: .6rem .8rem; border-radius: 6px; font-size: .9rem; }
+    label { display: block; margin: .6rem 0 .2rem; font-size: .85rem; }
+    input, select, button { font: inherit; padding: .4rem .5rem; }
+    .row { display: flex; gap: .8rem; flex-wrap: wrap; align-items: end; }
+    .ok { color: #0b6b2c; font-weight: 650; }
+    .no { color: #9b1c1c; font-weight: 650; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-size: .9rem; }
+    th, td { border-bottom: 1px solid #ccc; text-align: left; padding: .35rem .2rem; }
+    .muted { color: #555; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <p class="banner">Paper demo. No wallet connect. No keys. No live chain. Fixture policy only.</p>
+  <h1>Spend Guard</h1>
+  <p>A daily-cap + destination-allowlist policy for agent or app spend. Intended dual-use: a reusable spend-policy primitive for agent tools. Built for Arbitrum. This page is a static fixture simulation of the policy in <code>contracts/SpendGuard.sol</code>; it does not talk to any chain.</p>
+  <p class="muted">Fixture: period = 24h, cap = 1,000 units, allowlist = treasury.vault, payroll.vault. Guardian can pause.</p>
+  <div class="row">
+    <div>
+      <label for="dest">Destination</label>
+      <select id="dest">
+        <option value="treasury.vault">treasury.vault (allowed)</option>
+        <option value="payroll.vault">payroll.vault (allowed)</option>
+        <option value="unknown.router">unknown.router (not allowed)</option>
+      </select>
+    </div>
+    <div>
+      <label for="amount">Amount</label>
+      <input id="amount" type="number" min="1" value="400">
+    </div>
+    <div>
+      <button id="go" type="button">Preview + record</button>
+      <button id="pause" type="button">Toggle pause</button>
+      <button id="next" type="button">Advance 24h</button>
+    </div>
+  </div>
+  <p id="result"></p>
+  <p class="muted" id="state"></p>
+  <table>
+    <thead><tr><th>Time offset</th><th>Dest</th><th>Amount</th><th>Result</th></tr></thead>
+    <tbody id="log"></tbody>
+  </table>
+  <script>
+    const DAY = 86400;
+    const state = { cap: 1000, length: DAY, paused: false, allowed: new Set(["treasury.vault","payroll.vault"]), spent: {}, now: 0 };
+    const pid = () => Math.floor(state.now / state.length);
+    const remaining = () => Math.max(0, state.cap - (state.spent[pid()] || 0));
+    const render = () => {
+      document.getElementById("state").textContent =
+        `paused=${state.paused}  period=${pid()}  remaining=${remaining()}/${state.cap}  t=+${state.now}s`;
+    };
+    const log = (dest, amount, result) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>+${state.now}s</td><td>${dest}</td><td>${amount}</td><td>${result}</td>`;
+      document.getElementById("log").prepend(tr);
+    };
+    document.getElementById("go").onclick = () => {
+      const dest = document.getElementById("dest").value;
+      const amount = Number(document.getElementById("amount").value);
+      const out = document.getElementById("result");
+      if (state.paused) { out.innerHTML = '<span class="no">DENIED — paused</span>'; log(dest, amount, "paused"); render(); return; }
+      if (!state.allowed.has(dest)) { out.innerHTML = '<span class="no">DENIED — destination not on the allowlist</span>'; log(dest, amount, "dest"); render(); return; }
+      if (amount > remaining()) { out.innerHTML = `<span class="no">DENIED — cap (remaining ${remaining()})</span>`; log(dest, amount, "cap"); render(); return; }
+      state.spent[pid()] = (state.spent[pid()] || 0) + amount;
+      out.innerHTML = `<span class="ok">ALLOWED — recorded. Remaining ${remaining()}.</span>`;
+      log(dest, amount, "ok");
+      render();
+    };
+    document.getElementById("pause").onclick = () => { state.paused = !state.paused; render(); };
+    document.getElementById("next").onclick = () => { state.now += DAY; render(); };
+    render();
+  </script>
+</body>
+</html>
